@@ -1,0 +1,68 @@
+name: Deploy CocoaWeb web and iPad
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - '.github/workflows/web-deploy.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cocoaweb-pages
+  cancel-in-progress: false
+jobs:
+  smoke:
+    uses: ./.github/workflows/ci.yml
+  package:
+    needs: smoke
+    runs-on: ubuntu-24.04
+    outputs:
+      artifact: ${{ steps.name.outputs.artifact }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/configure-pages@v5
+      - name: Set artifact name
+        id: name
+        run: echo "artifact=github-pages-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          name: ${{ steps.name.outputs.artifact }}
+          path: web
+  deploy:
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Confirm artifact visibility in GitHub API
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: ${{ needs.package.outputs.artifact }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 24); do
+            count=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" -f name="$ARTIFACT" --jq '[.artifacts[] | select(.expired == false)] | length' || true)
+            if [ "$count" = 1 ]; then
+              echo "Pages artifact $ARTIFACT is visible."
+              exit 0
+            fi
+            echo "Artifact not visible yet (attempt $attempt/24)."
+            sleep 5
+          done
+          echo "::error::Pages artifact did not become visible in the API."
+          exit 1
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ needs.package.outputs.artifact }}
