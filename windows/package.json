@@ -1,0 +1,22 @@
+{
+  "name": "cocoaweb",
+  "productName": "CocoaWeb",
+  "version": "0.9.0",
+  "description": "CocoaWeb visual website editor",
+  "author": "CocoaSuite",
+  "main": "main.cjs",
+  "scripts": {
+    "sync": "node sync.cjs",
+    "start": "npm run sync && electron .",
+    "package:win": "npm run sync && electron-forge package --platform=win32 --arch=x64",
+    "make:win": "npm run sync && electron-forge make --platform=win32 --arch=x64"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "@electron-forge/cli": "8.1.2",
+    "@electron-forge/maker-squirrel": "8.1.2"
+  },
+  "dependencies": {
+    "electron-squirrel-startup": "^1.0.1"
+  }
+}

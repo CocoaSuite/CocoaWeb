@@ -1,0 +1,10 @@
+const {app,BrowserWindow,ipcMain,dialog,session}=require('electron');
+const fs=require('node:fs/promises'),path=require('node:path'),{pathToFileURL}=require('node:url');
+if(require('electron-squirrel-startup')) app.quit();
+const editorPath=path.join(__dirname,'index.html'),editorURL=pathToFileURL(editorPath).href;
+const MAX=128*1024*1024;let win;
+function trusted(e){if(!win||e.sender!==win.webContents||e.senderFrame!==win.webContents.mainFrame||e.senderFrame.url!==editorURL)throw Error('Untrusted request')}
+ipcMain.handle('cocoa:open',async e=>{trusted(e);let r=await dialog.showOpenDialog(win,{title:'Open CocoaWeb project',properties:['openFile'],filters:[{name:'CocoaWeb project',extensions:['cocoaweb','json']}]});if(r.canceled||!r.filePaths.length)return null;let file=r.filePaths[0];if((await fs.stat(file)).size>MAX)throw Error('Project exceeds 128 MB');return fs.readFile(file,'utf8')});
+ipcMain.handle('cocoa:save',async(e,name,bytes)=>{trusted(e);if(typeof name!=='string'||!name||name.length>180||path.basename(name)!==name||!(/\.(cocoaweb|html|zip)$/i.test(name))||!(bytes instanceof ArrayBuffer)||bytes.byteLength>MAX)throw Error('Invalid export');let ext=path.extname(name).slice(1);let r=await dialog.showSaveDialog(win,{title:'Save CocoaWeb file',defaultPath:name,filters:[{name:ext.toUpperCase(),extensions:[ext]}]});if(r.canceled||!r.filePath)return false;await fs.writeFile(r.filePath,Buffer.from(bytes));return true});
+app.whenReady().then(()=>{session.defaultSession.setPermissionRequestHandler((wc,p,callback)=>callback(false));win=new BrowserWindow({width:1500,height:950,minWidth:760,minHeight:500,title:'CocoaWeb',backgroundColor:'#252525',icon:path.join(__dirname,'icon.ico'),autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false,webSecurity:true}});win.removeMenu();win.webContents.setWindowOpenHandler(()=>({action:'deny'}));win.webContents.on('will-navigate',e=>e.preventDefault());win.webContents.on('will-attach-webview',e=>e.preventDefault());win.loadFile(editorPath);win.on('closed',()=>win=null)});
+app.on('window-all-closed',()=>app.quit());
