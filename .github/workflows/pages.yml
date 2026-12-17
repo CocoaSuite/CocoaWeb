@@ -1,20 +1,32 @@
-name: Deploy web beta
-on: workflow_dispatch
+name: Publish CocoaWeb beta
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
 permissions:
   contents: read
-  pages: write
-  id-token: write
 concurrency:
-  group: pages
+  group: cocoaweb-public-beta
   cancel-in-progress: false
 jobs:
-  deploy:
-    runs-on: ubuntu-latest
+  smoke:
+    uses: ./.github/workflows/ci.yml
+  web:
+    needs: smoke
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -22,3 +34,62 @@ jobs:
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
+  windows:
+    needs: smoke
+    runs-on: windows-2025
+    defaults:
+      run:
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install
+      - run: npm run make:win
+      - name: Stage installer and portable edition
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dest = Join-Path $PWD 'release'
+          New-Item -ItemType Directory -Force $dest | Out-Null
+          $setup = @(Get-ChildItem out/make -Recurse -File -Filter CocoaWeb-Setup.exe)
+          if ($setup.Count -ne 1) { throw 'Expected exactly one CocoaWeb installer' }
+          Copy-Item $setup[0].FullName (Join-Path $dest 'CocoaWeb-Setup.exe')
+          $portable = @(Get-ChildItem out -Directory | Where-Object { $_.Name -like '*-win32-x64' })
+          if ($portable.Count -ne 1) { throw 'Expected exactly one packaged x64 app' }
+          if (-not (Test-Path (Join-Path $portable[0].FullName 'CocoaWeb.exe'))) { throw 'Packaged executable missing' }
+          Compress-Archive -Path (Join-Path $portable[0].FullName '*') -DestinationPath (Join-Path $dest 'CocoaWeb-Windows-x64-Portable.zip')
+          Get-ChildItem $dest -File | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content (Join-Path $dest 'SHA256SUMS.txt') -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CocoaWeb-Windows-x64
+          path: windows/release/
+          if-no-files-found: error
+  release:
+    needs: windows
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: CocoaWeb-Windows-x64
+          path: release
+      - name: Verify hashes and publish prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd release && sha256sum -c SHA256SUMS.txt)
+          VERSION=$(node -p "require('./windows/package.json').version")
+          TAG="v${VERSION}-beta"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; leaving published files unchanged."
+            exit 1
+          fi
+          gh release create "$TAG" release/CocoaWeb-Setup.exe release/CocoaWeb-Windows-x64-Portable.zip release/SHA256SUMS.txt --target "$GITHUB_SHA" --prerelease --title "CocoaWeb $VERSION — Public Beta" --notes "Early public beta for Windows x64. Unsigned builds may trigger SmartScreen. Use trusted project files only; security review, Windows runtime testing, physical iPad testing and live GitHub sync validation are outstanding. Keep independent project backups. Portable ZIP: extract all files before running CocoaWeb.exe. See SECURITY.md and RELEASE-CHECKLIST.md."
