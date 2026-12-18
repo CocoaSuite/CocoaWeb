@@ -72,4 +72,36 @@ with sync_playwright() as pw:
  assert not errors,errors
  print('PASS: auto-sized text, short page drag, paste into page root, exported content growth')
  print('PASS: free drag at scaled zoom, absolute export, undo/redo, responsive coordinates, restore flow')
+ # Typography, imported font reuse, persistence and standalone export
+ p.evaluate("(()=>{let n=make('Text');current().nodes=[n];selection=n.id;device='desktop';render()})()")
+ p.locator('#fontPicker').click()
+ p.get_by_role('searchbox',name='Search fonts').fill('monospace')
+ p.locator('.font-choice').first.click()
+ assert p.evaluate("selectedNode().style['font-family']")=='monospace'
+ font=next(Path('/usr/share/fonts').rglob('DejaVuSans.ttf'),None) or next(Path('/usr/share/fonts').rglob('*.ttf'))
+ def import_face():
+  with p.expect_file_chooser() as picker:
+   p.locator('#fontImport').click()
+  picker.value.set_files(font)
+  p.wait_for_function("()=>doc.fonts?.length===1 && selectedNode().style['font-family'].startsWith('cwfont-')",timeout=6000)
+ import_face()
+ p.evaluate('restoreState(snapshot())')
+ assert p.evaluate("validDoc(doc) && doc.fonts.length===1")
+ assert p.evaluate("""async()=> (await document.fonts.load('16px '+doc.fonts[0].id)).length===1""")
+ p.locator('#fontPicker').click()
+ p.locator('.font-box input[type=search]').fill('monospace')
+ p.locator('.font-choice').first.click()
+ import_face()
+ assert p.evaluate('doc.fonts.length')==1
+ exported=p.evaluate('exportPage(current())')
+ assert 'data:font/ttf;base64,' in exported
+ face=p.evaluate('doc.fonts[0].id')
+ viewer=b.new_page();viewer.set_content(exported)
+ assert viewer.evaluate("async id=>(await document.fonts.load('16px '+id)).length===1",face)
+ viewer.close()
+ p.locator('#undo').click()
+ assert p.evaluate("selectedNode().style['font-family']")=='monospace'
+ assert 'data:font/ttf;base64,' not in p.evaluate('exportPage(current())')
+ assert not errors,errors
+ print('PASS: font selection, TTF loading, project reload, duplicate import, undo and standalone font export')
  t=b.new_page(viewport={'width':1180,'height':820},is_mobile=True,has_touch=True,device_scale_factor=1);t.on('pageerror',lambda e:errors.append(str(e)));t.set_content(H.read_text(),wait_until='load');t.evaluate('chooseWorkspace("touch")');t.evaluate('command("quick09")');t.locator('.release09[open] input').fill('Page settings');t.locator('.r09-list button').first.tap();assert not errors,errors; print('PASS: command palette, SEO editing, escaped export, diagnostics, tablet modal');b.close()
