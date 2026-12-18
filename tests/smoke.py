@@ -29,9 +29,29 @@ with sync_playwright() as pw:
  p.wait_for_timeout(100)
  assert p.evaluate('styleFor(selectedNode()).left')!=mobile_before
  assert p.evaluate('selectedNode().style.left')==st['left']
+ # Verify keyboard movement, input isolation, alignment and copies.
+ left=p.evaluate('parseFloat(styleFor(selectedNode()).left)')
+ p.keyboard.press('ArrowRight');p.keyboard.press('Shift+ArrowRight')
+ assert p.evaluate('parseFloat(styleFor(selectedNode()).left)')==left+11
+ p.locator('[data-free-align="0"]').click()
+ assert p.evaluate('styleFor(selectedNode()).left')=='0px'
+ p.locator('[data-free-align="0.5"]').click()
+ assert p.evaluate('parseFloat(styleFor(selectedNode()).left)')>0
+ p.keyboard.press('Control+d')
+ assert p.evaluate('selection')!=node and p.evaluate('locate(selection).parent===null')
+ p.keyboard.press('Control+z')
+ assert p.evaluate('selection')==node
+ p.keyboard.press('Control+y')
+ assert p.evaluate('selection')!=node
+ p.keyboard.press('Control+z')
+ p.evaluate('command("page-duplicate")')
+ assert p.evaluate('current().nodes.some(n=>n.freePlacement && n.freePlacement.page===current().id && !!locate(n.freePlacement.parent))')
+ p.locator('#undo').click()
  p.locator('[data-placement=flow]').click()
  assert p.evaluate('locate(selection).parent.id')==parent
  assert p.evaluate('selectedNode().style')==original
  assert not errors,errors
+ assert p.locator('#freeTool').get_attribute('aria-pressed')=='false'
+
  print('PASS: free drag at scaled zoom, absolute export, undo/redo, responsive coordinates, restore flow')
  t=b.new_page(viewport={'width':1180,'height':820},is_mobile=True,has_touch=True,device_scale_factor=1);t.on('pageerror',lambda e:errors.append(str(e)));t.set_content(H.read_text(),wait_until='load');t.evaluate('chooseWorkspace("touch")');t.evaluate('command("quick09")');t.locator('.release09[open] input').fill('Page settings');t.locator('.r09-list button').first.tap();assert not errors,errors; print('PASS: command palette, SEO editing, escaped export, diagnostics, tablet modal');b.close()
