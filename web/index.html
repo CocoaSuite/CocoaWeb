@@ -297,7 +297,10 @@ let geom=$('#canvasHandles'),geometry=null,handleRAF=0;
 function scheduleHandles(){if(handleRAF)return;handleRAF=requestAnimationFrame(()=>{handleRAF=0;positionHandles()})}
 function positionHandles(){let el=selection&&$('#site [data-node="'+selection+'"]');if(!el||preview||!el.getClientRects().length||multiMode){geom.hidden=true;return}let rect=el.getBoundingClientRect(),w=workspace.getBoundingClientRect(),st=stage.getBoundingClientRect();if(rect.bottom<st.top||rect.top>st.bottom||rect.right<st.left||rect.left>st.right){geom.hidden=true;return}geom.hidden=false;let cs=getComputedStyle(el),z=rect.width/Math.max(1,el.offsetWidth),midX=(rect.left+rect.right)/2,midY=(rect.top+rect.bottom)/2;let pad=(k)=>Math.max(0,parseFloat(cs.getPropertyValue('padding-'+k))||0)*z;let pts={width:[rect.right,midY],height:[midX,rect.bottom],both:[rect.right,rect.bottom],'padding-top':[midX,rect.top+Math.max(9,Math.min(rect.height/2,pad('top')))],'padding-bottom':[midX,rect.bottom-Math.max(9,Math.min(rect.height/2,pad('bottom')))],'padding-left':[rect.left+Math.max(9,Math.min(rect.width/2,pad('left'))),midY],'padding-right':[rect.right-Math.max(9,Math.min(rect.width/2,pad('right'))),midY]};for(let b of $$('[data-geom]')){let k=b.dataset.geom,[x,y]=pts[k];b.hidden=k.startsWith('padding')!==spacingMode||x<st.left||x>st.right||y<st.top||y>st.bottom;b.style.left=x-w.left+'px';b.style.top=y-w.top+'px'}let measure=geom.querySelector('.measure');if(geometry){measure.hidden=false;measure.style.left=Math.min(st.right-80,Math.max(st.left+80,midX))-w.left+'px';measure.style.top=Math.min(st.bottom-26,rect.bottom+9)-w.top+'px';measure.textContent=geometry.label||`${el.offsetWidth} × ${el.offsetHeight}`}else measure.hidden=true}
 geom.addEventListener('pointerdown',e=>{let b=e.target.closest('[data-geom]'),el=selection&&$('#site [data-node="'+selection+'"]'),n=selectedNode();if(!b||!el||!n||e.button!==0)return;e.preventDefault();e.stopPropagation();let k=b.dataset.geom,cs=getComputedStyle(el),r=el.getBoundingClientRect();geometry={b,el,n,k,id:e.pointerId,x:e.clientX,y:e.clientY,w:el.offsetWidth,h:el.offsetHeight,z:r.width/Math.max(1,el.offsetWidth)||1,pad:parseFloat(cs.getPropertyValue(k))||0,old:el.style.cssText,values:{},changed:false,device};b.setPointerCapture(e.pointerId)});
-geom.addEventListener('pointermove',e=>{let g=geometry;if(!g||g.id!==e.pointerId)return;let dx=(e.clientX-g.x)/g.z,dy=(e.clientY-g.y)/g.z;if(Math.hypot(dx,dy)<1&&!g.changed)return;let step=e.shiftKey?8:snapSize,snap=v=>Math.round(v/step)*step;let vals={};if(g.k.startsWith('padding')){let delta=({'padding-top':dy,'padding-bottom':-dy,'padding-left':dx,'padding-right':-dx})[g.k];vals[g.k]=Math.max(0,snap(g.pad+delta))+'px'}else{if(g.k!=='height')vals.width=Math.max(8,snap(g.w+dx))+'px';if(g.k!=='width')vals.height=Math.max(8,snap(e.shiftKey&&g.k==='both'?parseFloat(vals.width)*g.h/Math.max(1,g.w):g.h+dy))+'px'}for(let [k,v] of Object.entries(vals))g.el.style.setProperty(k,v);g.values=vals;g.changed=true;g.label=g.k.startsWith('padding')?g.k.replace('padding-','')+' padding: '+vals[g.k]:`${g.el.offsetWidth} × ${g.el.offsetHeight}`;scheduleHandles()});
+geom.addEventListener('pointermove',e=>{let g=geometry;if(!g||g.id!==e.pointerId)return;let dx=(e.clientX-g.x)/g.z,dy=(e.clientY-g.y)/g.z;if(Math.hypot(dx,dy)<1&&!g.changed)return;let step=e.shiftKey?8:snapSize,snap=v=>Math.round(v/step)*step;let vals={};if(g.k.startsWith('padding')){let delta=({'padding-top':dy,'padding-bottom':-dy,'padding-left':dx,'padding-right':-dx})[g.k];vals[g.k]=Math.max(0,snap(g.pad+delta))+'px'}else{if(g.k!=='height')vals.width=Math.max(8,snap(g.w+dx))+'px';if(g.k!=='width')vals.height=Math.max(8,snap(e.shiftKey&&g.k==='both'?parseFloat(vals.width)*g.h/Math.max(1,g.w):g.h+dy))+'px'}if(g.n.media?.kind==='Carousel'&&vals.height){
+   vals.height=Math.max(96,parseFloat(vals.height))+'px';
+   g.el.style.setProperty('--cw-board-min','0px')
+ }for(let [k,v] of Object.entries(vals))g.el.style.setProperty(k,v);g.values=vals;g.changed=true;g.label=g.k.startsWith('padding')?g.k.replace('padding-','')+' padding: '+vals[g.k]:`${g.el.offsetWidth} × ${g.el.offsetHeight}`;scheduleHandles()});
 function finishGeom(e,cancel=false){let g=geometry;if(!g||g.id!==e.pointerId)return;geometry=null;g.el.style.cssText=g.old;if(!cancel&&g.changed)commit(()=>Object.assign(g.device==='desktop'?g.n.style:(g.n.responsive[g.device]??={}),g.values),g.k.startsWith('padding')?'Adjusted padding':'Resized '+g.n.name);scheduleHandles()}
 geom.addEventListener('pointerup',e=>finishGeom(e));geom.addEventListener('pointercancel',e=>finishGeom(e,true));geom.addEventListener('lostpointercapture',e=>finishGeom(e,true));
 const oldZoom04=applyZoom;applyZoom=function(){oldZoom04();scheduleHandles()};stage.addEventListener('scroll',scheduleHandles,{passive:true});new ResizeObserver(scheduleHandles).observe($('#artboard'));window.addEventListener('resize',touchLayout);touchMedia.addEventListener?.('change',touchLayout);
@@ -973,6 +976,17 @@ drawSite();drawProps();
 </script><script>
 (()=>{
  const originalMake=make, build=buildNode, props=drawProps, output=exportPage, choose=selectNode;
+ const boardMin=(height,vertical)=>vertical||height&&height!=='auto'?'0px':'initial';
+ const previousPageCSS=pageCSS;
+ pageCSS=function(page){
+   let css=previousPageCSS(page);
+   walk05(page.nodes,n=>{
+     if(n.media?.kind!=='Carousel')return;
+     const rule=d=>'.site .cw-'+n.id+'{--cw-board-min:'+boardMin(styleFor(n,d).height,n.media.vertical)+'}';
+     css+=rule('desktop')+'@media(max-width:900px){'+rule('tablet')+'}@media(max-width:600px){'+rule('mobile')+'}'
+   });
+   return css
+ };
  const isMedia=n=>['Carousel','Album'].includes(n?.media?.kind);
  const limit=(v,max,min=1)=>Math.min(max,Math.max(min,Math.round(Number(v)||min)));
  function photo(src='',name='Photo'){
@@ -1012,6 +1026,16 @@ drawSite();drawProps();
  [data-cw-media=Carousel]>.cw-track>*{scroll-snap-align:start}
  [data-cw-media=Carousel][data-vertical]>.cw-track{height:var(--cw-height);grid-auto-flow:row;grid-template-columns:minmax(0,1fr);grid-auto-rows:calc((100% + var(--cw-gap))/var(--cw-count) - var(--cw-gap));overflow-y:auto;scroll-snap-type:y mandatory}
  [data-cw-media=Carousel][data-vertical]>.cw-track>*{overflow:auto}
+ [data-cw-media=Carousel]{position:relative;display:flex;flex-direction:column;max-width:100%;box-sizing:border-box}
+ [data-cw-media=Carousel]>.cw-track{flex:1 1 auto;min-height:0;min-width:0;width:100%}
+ [data-cw-media=Carousel]:not([data-vertical])>.cw-track{grid-template-rows:minmax(0,1fr)}
+ [data-cw-media=Carousel]>.cw-track>*{min-height:var(--cw-board-min,var(--cw-slide-min,auto))!important;overflow:auto}
+ [data-cw-media=Carousel]>.cw-track>img{object-fit:cover}
+ [data-cw-media=Carousel]>.cw-track>*>img:only-child{max-height:100%;object-fit:cover}
+ [data-cw-media=Carousel]>.cw-track>[data-slide-board]{min-height:var(--cw-board-min,max(var(--board-size,var(--board-desktop)),var(--layer-end,0px)))!important;overflow:auto}
+ [data-cw-media=Carousel]>.cw-nav{flex:none;align-self:center;width:max-content;max-width:100%;box-sizing:border-box;position:relative;z-index:2;max-height:100%;overflow:auto}
+ [data-cw-media=Carousel][data-nav=Above]>.cw-nav{order:-1}
+ [data-cw-media=Carousel][data-nav=Overlay]>.cw-nav{position:absolute;left:var(--nav-x);top:var(--nav-y);transform:translate(calc(-1 * var(--nav-x)),calc(-1 * var(--nav-y)));background:#171717d9;color:white}
  .cw-nav{display:flex;justify-content:center;align-items:center;gap:6px;padding:6px;flex-wrap:wrap}
  .cw-nav button,.cw-view button{font:inherit;color:inherit;background:transparent;border:0;cursor:pointer;padding:6px;min-width:30px;min-height:32px}
  .cw-nav button:disabled{opacity:.3}
@@ -1027,12 +1051,22 @@ drawSite();drawProps();
    const el=build(n,editing);
    if(!isMedia(n)||n.tag!=='div')return el;
    const m=n.media,track=document.createElement('div');
+   if(m.kind==='Carousel'){
+     el.dataset.nav=['Above','Overlay'].includes(m.nav)?m.nav:'Below';
+     el.style.setProperty('--nav-x',limit(m.navX??50,100,0)+'%');
+     el.style.setProperty('--nav-y',limit(m.navY??95,100,0)+'%');
+     if(editing)el.style.setProperty('--cw-board-min',boardMin(styleFor(n).height,m.vertical))
+   }
    el.dataset.cwMedia=m.kind;el.setAttribute('aria-label',n.name);el.setAttribute('role','region');
    track.className='cw-track';track.style.setProperty('--cw-height',limit(m.height,2000,100)+'px');
    for(const [key,field] of [['wide','columns'],['mid','tablet'],['small','mobile']])
      track.style.setProperty('--cw-'+key,limit(m[field],8));
    track.style.setProperty('--cw-gap',limit(m.gap,100,0)+'px');
    track.append(...el.childNodes);el.append(track);
+   if(m.kind==='Carousel')Array.from(track.children).forEach((child,i)=>{
+     const min=n.children[i]?.style?.['min-height'];
+     if(min&&safeStyle('min-height',min))child.style.setProperty('--cw-slide-min',min)
+   });
    for(const key of ['vertical','arrows','dots','loop','viewer','auto','thumbs'])if(m[key])el.dataset[key]='1';
    el.dataset.seconds=limit(m.seconds,120);el.dataset.effect=['Slide','Fade','Instant'].includes(m.effect)?m.effect:'Slide';
    return el
@@ -1074,6 +1108,7 @@ drawSite();drawProps();
      if(items.length<2)continue;
      const nav=document.createElement('div'),reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
      nav.className='cw-nav';box.append(nav);
+     if(edit&&box.dataset.node)attachNavGrip(box,nav);
      let current=0,last=0,paused=reduce;
      const axis=cfg.vertical?'top':'left',offset=cfg.vertical?'offsetTop':'offsetLeft',pos=cfg.vertical?'scrollTop':'scrollLeft';
      const step=()=>Math.max(1,items[1][offset]-items[0][offset]);
@@ -1096,7 +1131,7 @@ drawSite();drawProps();
      function update(){
        last=Math.round((cfg.vertical?track.scrollHeight-track.clientHeight:track.scrollWidth-track.clientWidth)/step());
        current=Math.min(last,Math.round(track[pos]/step()));
-       nav.style.display=last&&nav.childElementCount?'flex':'none';
+       nav.style.display=last&&nav.querySelector('button:not(.cw-grip)')?'flex':'none';
        dots.forEach((b,i)=>{b.hidden=i>last;b.setAttribute('aria-current',String(i===current))});
        if(prev){prev.disabled=!cfg.loop&&!current;next.disabled=!cfg.loop&&current===last}
      }
@@ -1111,6 +1146,68 @@ drawSite();drawProps();
      const observer=new ResizeObserver(update);observer.observe(track);cleanup.push(()=>observer.disconnect());update()
    }
    return ()=>cleanup.forEach(fn=>fn())
+ }
+ const editorStyle=document.createElement('style');
+ editorStyle.textContent=`
+ #site .cw-nav:has(.cw-grip){overflow:visible}
+ #site .cw-nav .cw-grip{position:absolute;left:0;top:50%;transform:translate(-85%,-50%);background:#354656;color:white;cursor:grab;touch-action:none;min-width:22px;min-height:30px;padding:0;font:18px system-ui;z-index:4}
+ #site [data-nav=Overlay] .cw-nav .cw-grip{top:0;left:50%;transform:translate(-50%,-85%)}
+ #site [data-nav=Overlay] .cw-nav .cw-grip.low{top:100%;transform:translate(-50%,-15%)}
+ #site .cw-nav .cw-grip:active{cursor:grabbing}
+ .cw-size{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:8px 0}
+ .cw-size label{display:grid;gap:4px;min-width:0}
+ .cw-size input,.cw-size select{min-width:0;width:100%;height:30px;padding:4px;background:#222;color:#eee;border:1px solid #525252}
+ .cw-size .span{grid-column:1/-1}
+
+ #app.simple:not(.preview) .workspace:has([data-cw-media=Carousel].chosen)>#canvasHandles:not([hidden]){display:block!important}
+ `;
+ document.head.append(editorStyle);
+ function attachNavGrip(box,nav){
+   const grip=document.createElement('button');
+   grip.className='cw-grip';grip.type='button';grip.textContent='✥';
+   grip.title='Drag navigation or click to edit carousel';grip.setAttribute('aria-label',grip.title);
+   nav.append(grip);
+   const id=box.dataset.node;
+   let drag=null;
+   const percent=(v,range)=>range>0?Math.max(0,Math.min(100,Math.round(v*100/range))):50;
+   function place(x,y){
+     box.dataset.nav='Overlay';
+     box.style.setProperty('--nav-x',x+'%');box.style.setProperty('--nav-y',y+'%');
+     grip.classList.toggle('low',y<35)
+   }
+   if(box.dataset.nav==='Overlay')grip.classList.toggle('low',parseFloat(box.style.getPropertyValue('--nav-y'))<35);
+   grip.onclick=e=>{e.stopPropagation();if(!e.detail)selectNode(id)};
+   grip.onpointerdown=e=>{
+     if(e.button!==0||!e.isPrimary)return;
+     e.preventDefault();e.stopPropagation();
+     const r=nav.getBoundingClientRect();
+     drag={id:e.pointerId,x:e.clientX,y:e.clientY,left:r.left,top:r.top,h:box.style.height};
+     grip.setPointerCapture(e.pointerId)
+   };
+   grip.onpointermove=e=>{
+     if(!drag||drag.id!==e.pointerId)return;
+     const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+     if(!drag.moved&&Math.hypot(dx,dy)<3)return;
+     if(!drag.moved){box.style.height=box.offsetHeight+'px';drag.moved=true}
+     const frame=box.getBoundingClientRect(),bar=nav.getBoundingClientRect();
+     drag.navX=percent(drag.left+dx-frame.left,frame.width-bar.width);
+     drag.navY=percent(drag.top+dy-frame.top,frame.height-bar.height);
+     place(drag.navX,drag.navY)
+   };
+   function finish(e){
+     if(!drag||drag.id!==e.pointerId)return;
+     const d=drag;drag=null;box.style.height=d.h;
+     if(d.moved){
+       const frame=box.getBoundingClientRect(),bar=nav.getBoundingClientRect();
+       d.navX=percent(d.left+e.clientX-d.x-frame.left,frame.width-bar.width);
+       d.navY=percent(d.top+e.clientY-d.y-frame.top,frame.height-bar.height)
+     }
+     const n=locate(id)?.n;
+     if(!n||e.type!=='pointerup'){drawSite();return}
+     if(!d.moved){selectNode(id);return}
+     commit(()=>{selection=id;Object.assign(n.media,{nav:'Overlay',navX:d.navX,navY:d.navY})},'Moved carousel navigation')
+   }
+   grip.onpointerup=grip.onpointercancel=grip.onlostpointercapture=finish
  }
  const draw=drawSite;let stop;
  function reveal(){
@@ -1145,6 +1242,31 @@ drawSite();drawProps();
      $('#properties').prepend(panel);return
    }
    panel.innerHTML='<div class="paneltitle">'+m.kind+'</div>';
+   if(carousel){
+     const form=document.createElement('div');form.className='cw-size';panel.append(form);
+     function control(name,input){
+       const label=document.createElement('label');label.textContent=name;label.append(input);form.append(label);return label
+     }
+     function number(name,value,min,max,change){
+       const input=document.createElement('input');input.type='number';input.min=min;input.max=max;
+       input.placeholder='Auto';input.value=value;
+       input.onchange=()=>change(input.value===''?'':limit(input.value,max,min));control(name,input)
+     }
+     for(const key of ['width','height']){
+       const value=styleFor(n)[key]||'';
+       number(key==='width'?'Width (px)':'Height (px)',/^\d+(\.\d+)?px$/.test(value)?parseFloat(value):'',key==='height'?96:32,10000,v=>setStyle(key,v===''?(key==='width'?'100%':'auto'):v+'px'))
+     }
+     const dock=document.createElement('select');
+     for(const v of ['Below','Above','Overlay'])dock.add(new Option(v,v));
+     dock.value=m.nav||'Below';dock.onchange=()=>commit(()=>m.nav=dock.value,'Positioned navigation');
+     control('Navigation',dock).className='span';
+     if(m.nav==='Overlay')for(const [key,label,initial] of [['navX','Horizontal (%)',50],['navY','Vertical (%)',95]])
+       number(label,m[key]??initial,0,100,v=>commit(()=>m[key]=v===''?initial:v));
+     action('Reset size',()=>commit(()=>{
+       const style=device==='desktop'?n.style:(n.responsive[device]??={});
+       style.width='100%';style.height='auto'
+     }),form).classList.add('span')
+   }
    for(const [i,item] of n.children.entries()){
      const line=document.createElement('div');line.style.cssText='display:flex;gap:2px;margin-bottom:3px';
      panel.append(line);
@@ -1173,7 +1295,7 @@ drawSite();drawProps();
      };picker.click()
    });
    const fields=[['columns','Wide'],['tablet','Medium'],['mobile','Small'],['gap','Gap (px)'],...carousel?
-     [['vertical','Vertical'],['height','Height (px)'],['arrows','Arrows'],['dots','Pagination'],['thumbs','Thumbnails'],['loop','Loop'],['effect','Transition'],['auto','Autoplay'],['seconds','Seconds']]:[['viewer','Photo viewer']]];
+     [['vertical','Vertical'],['arrows','Arrows'],['dots','Pagination'],['thumbs','Thumbnails'],['loop','Loop'],['effect','Transition'],['auto','Autoplay'],['seconds','Seconds']]:[['viewer','Photo viewer']]];
    for(const [key,label] of fields){
      const line=document.createElement('label');line.className='prop-row';line.textContent=label;
      const input=document.createElement(key==='effect'?'select':'input');
