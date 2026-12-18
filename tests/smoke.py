@@ -104,4 +104,36 @@ with sync_playwright() as pw:
  assert 'data:font/ttf;base64,' not in p.evaluate('exportPage(current())')
  assert not errors,errors
  print('PASS: font selection, TTF loading, project reload, duplicate import, undo and standalone font export')
+ # Numeric size entry and smart guides
+ p.evaluate("""(()=>{let a=make('Text'),b=make('Text');a.text='First';b.text='Second';a.style={position:'absolute',top:'50px',left:'50px',width:'80px',height:'30px',margin:'0'};b.style={position:'absolute',top:'240px',left:'300px',width:'100px',height:'40px',margin:'0'};current().nodes=[a,b];selection=a.id;device='desktop';zoomMode='75%';render()})()""")
+ def size_field(k,v,expected):
+  field=p.locator('input[data-css="'+k+'"]')
+  field.fill(v);field.press('Enter')
+  assert p.evaluate("k=>selectedNode().style[k]",k)==expected,(k,p.evaluate("selectedNode().style"))
+ size_field('font-size','16.5','16.5px')
+ size_field('line-height','24','24px')
+ size_field('line-height','1.25','1.25')
+ size_field('letter-spacing','-0.5','-0.5px')
+ size_field('padding','2 4 1rem 0','2px 4px 1rem 0px')
+ size_field('padding','0','0px')
+ size_field('width','60%','60%')
+ size_field('width','80','80px')
+ assert p.locator('input[data-css=width]').input_value()=='80'
+ p.evaluate("document.querySelector('#stage').scrollTop=0")
+ if p.locator('#freeTool').get_attribute('aria-pressed')!='true':p.locator('#freeTool').click()
+ def near_drag():
+  r=p.locator('#site p').first.bounding_box();x=r['x']+10;y=r['y']+10
+  p.mouse.move(x,y);p.mouse.down();p.mouse.move(x+247*.75,y+187*.75,steps=10)
+ near_drag()
+ assert p.locator('[data-snap-guide]:visible').count()==2
+ p.keyboard.down('Alt')
+ assert p.locator('[data-snap-guide]:visible').count()==0
+ p.keyboard.up('Alt');p.mouse.up()
+ assert p.evaluate("[selectedNode().style.left,selectedNode().style.top]")==['300px','240px'],p.evaluate('selectedNode().style')
+ assert p.locator('[data-snap-guide]').count()==0
+ assert 'data-snap-guide' not in p.evaluate('exportPage(current())')
+ p.locator('#undo').click();p.locator('#snapObjects').uncheck();near_drag();p.mouse.up()
+ assert p.evaluate("selectedNode().style.left")!='300px'
+ assert not errors,errors
+ print('PASS: numeric dimensions, shorthand, explicit units, snapping at 75%, guides, Alt bypass, disabled snapping')
  t=b.new_page(viewport={'width':1180,'height':820},is_mobile=True,has_touch=True,device_scale_factor=1);t.on('pageerror',lambda e:errors.append(str(e)));t.set_content(H.read_text(),wait_until='load');t.evaluate('chooseWorkspace("touch")');t.evaluate('command("quick09")');t.locator('.release09[open] input').fill('Page settings');t.locator('.r09-list button').first.tap();assert not errors,errors; print('PASS: command palette, SEO editing, escaped export, diagnostics, tablet modal');b.close()
