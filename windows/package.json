@@ -1,7 +1,7 @@
 {
   "name": "cocoaweb",
   "productName": "CocoaWeb",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "CocoaWeb visual website editor",
   "author": "CocoaSuite",
   "main": "main.cjs",

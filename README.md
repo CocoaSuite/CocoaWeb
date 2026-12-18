@@ -12,6 +12,10 @@ CocoaWeb is a visual website editor from CocoaSuite. One shared editor supports 
 
 Use the project menu to open a project or create a blank one. Select layers in the hierarchy or the viewport; use the inspector to modify styles and layout. Device controls edit responsive overrides. Components and variants, visual actions, motion and static CMS collections are available. Save an editable `.cocoaweb` backup and export a website ZIP for hosting. The project format remains version 2.
 
+### Free placement (0.9.1)
+
+Select **Free** (four-way arrow, next to the Select and Hand tools), then drag an element anywhere on the page. Dropping converts the element from its stack/grid into a page-relative absolute layer; no grid snapping is applied. **Design → Layout → Flow / Free on page** switches placement explicitly. Top and Left edit page coordinates, and desktop, tablet and mobile coordinates can be adjusted independently. Returning to Flow restores the previous container and placement styles when it still exists. Linked component internals and repeated CMS items must remain in their template; detach the component or move the collection container instead.
+
 ### 0.9 improvements
 
 Ctrl/Cmd+K or **Quick actions** in the project/More menu searches commands, pages and layers. **Page settings / SEO** sets a title, description, language and noindex directive; exports include Open Graph title and description. **Website check** reviews generated pages for empty pages, H1 count, missing descriptions, unresolved internal links and image alt text. It is a diagnostic aid, not a complete accessibility/security/SEO audit. On iPad, these dialogs use large controls and do not permanently consume canvas space.
