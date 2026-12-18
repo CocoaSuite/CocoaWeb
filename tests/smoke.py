@@ -53,5 +53,23 @@ with sync_playwright() as pw:
  assert not errors,errors
  assert p.locator('#freeTool').get_attribute('aria-pressed')=='false'
 
+ # A newly inserted paragraph stretches across an otherwise empty page.
+ p.evaluate("""commit(()=>{let n=make('Text');n.text='Short';current().nodes=[n];selection=n.id;device='desktop';zoomMode='Fit'},'Auto width text')""")
+ p.locator('#freeTool').click()
+ para=p.locator('#site p').first
+ r=para.bounding_box()
+ p.mouse.move(r['x']+9,r['y']+6);p.mouse.down();p.mouse.move(r['x']+141,r['y']+156,steps=10);p.mouse.up()
+ assert p.evaluate("parseFloat(selectedNode().style.left)>100 && parseFloat(selectedNode().style.width)<160 && parseFloat(selectedNode().style.top)>120")
+ p.keyboard.press('Control+c')
+ p.evaluate("(()=>{const grid=make('Grid');current().nodes.unshift(grid);selectNode(grid.id);render()})()")
+ p.keyboard.press('Control+v')
+ assert p.evaluate('!!selectedNode().freePlacement && !locate(selection).parent')
+ p.evaluate("commit(()=>{selectedNode().text='Long text '.repeat(100);selectedNode().style.width='80px'},'Wrap')")
+ out=b.new_page(viewport={'width':1000,'height':700});out.on('pageerror',lambda e:errors.append(str(e)))
+ out.set_content(p.evaluate('exportPage(current())'))
+ out.wait_for_function("""()=>{const root=document.querySelector('main.site'),layer=root.lastElementChild;return root.offsetHeight>=layer.offsetTop+layer.scrollHeight}""",timeout=4000)
+ out.close()
+ assert not errors,errors
+ print('PASS: auto-sized text, short page drag, paste into page root, exported content growth')
  print('PASS: free drag at scaled zoom, absolute export, undo/redo, responsive coordinates, restore flow')
  t=b.new_page(viewport={'width':1180,'height':820},is_mobile=True,has_touch=True,device_scale_factor=1);t.on('pageerror',lambda e:errors.append(str(e)));t.set_content(H.read_text(),wait_until='load');t.evaluate('chooseWorkspace("touch")');t.evaluate('command("quick09")');t.locator('.release09[open] input').fill('Page settings');t.locator('.r09-list button').first.tap();assert not errors,errors; print('PASS: command palette, SEO editing, escaped export, diagnostics, tablet modal');b.close()

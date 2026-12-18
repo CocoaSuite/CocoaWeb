@@ -533,6 +533,21 @@ function rectInfo(el){
   const r=el.getBoundingClientRect(),s=site.getBoundingClientRect(),z=s.width/Math.max(1,site.offsetWidth)||1;
   return {x:(r.left-s.left)/z,y:(r.top-s.top)/z,w:r.width/z,h:r.height/z,z,boardW:site.offsetWidth,boardH:site.offsetHeight}
 }
+// Block text stretches to fill its grid cell. Use its visible width on first placement.
+function placementRect(el,n){
+ const g=rectInfo(el),width=styleFor(n).width;
+ if(free(n)||n.type!=='text'||n.children.length||!n.text.trim()||(width&&width!=='auto'))return g;
+ const range=document.createRange();range.selectNodeContents(el);
+ const box=range.getBoundingClientRect(),cs=getComputedStyle(el);
+ const inset=k=>parseFloat(cs.getPropertyValue(k))||0;
+ const left=inset('padding-left')+inset('border-left-width');
+ const w=Math.ceil(box.width/g.z+left+inset('padding-right')+inset('border-right-width'))+1;
+ if(box.width&&w<g.w){
+   g.x+=(box.left-el.getBoundingClientRect().left)/g.z-left;
+   g.w=Math.max(8,w)
+ }
+ return g
+}
 function bound(x,y,g){
   return {x:Math.round(Math.max(0,Math.min(x,g.boardW-Math.min(g.w,g.boardW)))),y:Math.round(Math.max(0,Math.min(y,Math.max(g.boardH,site.offsetHeight,600))))}
 }
@@ -581,7 +596,7 @@ function enableSelected(){
   let f=locate(selection);if(!allowed(f))return;const el=site.querySelector('[data-node="'+selection+'"]');
   if(!el||!el.getClientRects().length)return toast('This layer is not visible on the canvas');
   if(free(f.n))return;
-  let g=rectInfo(el),p=bound(g.x,g.y,g);moveFree(f,g,p.x,p.y);
+  let g=placementRect(el,f.n),p=bound(g.x,g.y,g);moveFree(f,g,p.x,p.y);
 }
 function minHeight(p,d){
   let h=0;for(const n of p.nodes){if(!free(n))continue;let st=styleFor(n,d),m=n.freePlacement,t=numeric(st.top)??0,b=numeric(st.height)??(Number(m.footprint?.[d])||0);
@@ -677,7 +692,7 @@ site.addEventListener('pointerdown',e=>{
   let el=e.target.closest('[data-node]'),f=el&&locate(el.dataset.node);if(!f)return;
   e.preventDefault();e.stopPropagation();if(!allowed(f))return;
   if(selection!==f.n.id)selectNode(f.n.id);
-  const g=rectInfo(el),r=el.getBoundingClientRect();drag={el,node:f.n.id,id:e.pointerId,page:activePage,device,g,cx:e.clientX,cy:e.clientY,startX:e.clientX,startY:e.clientY,grabX:(e.clientX-r.left)/g.z,grabY:(e.clientY-r.top)/g.z,active:false};
+  const g=placementRect(el,f.n),r=site.getBoundingClientRect();drag={el,node:f.n.id,id:e.pointerId,page:activePage,device,g,cx:e.clientX,cy:e.clientY,startX:e.clientX,startY:e.clientY,grabX:(e.clientX-r.left)/g.z-g.x,grabY:(e.clientY-r.top)/g.z-g.y,active:false};
   el.setPointerCapture(e.pointerId)
 },true);
 site.addEventListener('pointermove',e=>{let d=drag;if(!d||d.id!==e.pointerId)return;e.preventDefault();d.cx=e.clientX;d.cy=e.clientY;if(!d.active&&Math.hypot(d.cx-d.startX,d.cy-d.startY)>=4)beginGhost(d);if(d.active)updateDrag()});
